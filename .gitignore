@@ -1,0 +1,117 @@
+# ====================================================================
+# .gitignore for Cybersecurity OSCP+ Markdown Knowledge Repository
+# ====================================================================
+
+# Obsidian Vault Caches & Local State
+.obsidian/
+.trash/
+
+# Antigravity & AI Agent Temporary Files / Logs
+.gemini/
+.antigravity/
+.system_generated/
+scratch/
+
+# Operating System Temporary Files
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+*.stackdump
+[Dd]esktop.ini
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+
+# Editor Caches & IDE Settings
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+
+# Python Caches & Runtime Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+
+# Log Files & Process Artifacts
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+terminal_session.log
+timing.log
+
+# Temporary Files & Swaps
+*.tmp
+*.temp
+*.bak
+*.old
+*.orig
+
+# Binaries, Executables & Compiled Artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+*.bin
+*.elf
+*.msi
+*.cab
+*.iso
+*.img
+
+# Secrets, Credentials, Tokens & Private Keys
+*.pem
+*.key
+*.pkcs12
+*.pfx
+*.p12
+*.crt
+*.csr
+*.der
+*.kdbx
+*.id_rsa
+*.id_ecdsa
+*.id_ed25519
+id_rsa*
+id_ecdsa*
+id_ed25519*
+.env
+.env.*
+!.env.example
+secrets.json
+credentials.json
+tokens.json
+
+# Explicitly Allow All Markdown Documentation & Source Research
+!*.md
+!research-inbox/
+!research-inbox/CS.txt

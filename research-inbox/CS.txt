@@ -1,0 +1,1668 @@
+# OSCP+ Penetration Testing Master Study Guide
+
+This guide is a structured foundation for developing OSCP-style reasoning in authorized labs. It emphasizes the loop:
+
+> **Observe → Enumerate → Hypothesize → Validate → Exploit → Escalate → Pivot → Re-enumerate → Document → Repeat**
+
+Use it only against systems you own or are explicitly authorized to test. During the real OSCP+ exam, AI chatbots are prohibited, so this guide should be used for preparation—not as exam assistance.
+
+## 1. OSCP+ Overview
+
+### Current exam structure
+
+According to OffSec’s current 2026 preparation guidance:
+
+| Component | Targets | Points |
+|---|---:|---:|
+| Stand-alone machines | 3 | 60 |
+| Active Directory set | 2 clients + 1 domain controller | 40 |
+| Passing score | — | 70/100 |
+
+Each stand-alone machine is worth 20 points: 10 for initial access and 10 for privilege escalation. The AD set begins with supplied credentials and awards 10, 10, and 20 points across its three machines. OffSec lists multiple passing combinations, including completing the full AD set plus selected stand-alone objectives. [help.offsec](https://help.offsec.com/hc/en-us/articles/4547917816468-OffSec-OSCP-Exam-with-AD-Preparation)
+
+The exam provides 23 hours and 45 minutes for the practical portion, followed by 24 hours for report submission. The report must explain the attack process sufficiently for a technically competent reader to reproduce it. [help.offsec](https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide)
+
+### Proof and reporting
+
+For each target:
+
+- Retrieve the required `local.txt` or `proof.txt`.
+- Submit the proof in the control panel before the exam ends.
+- Include a screenshot showing:
+  - The proof file contents.
+  - The target IP address.
+  - An interactive shell using `cat` or `type`.
+- Linux full compromise requires root.
+- Windows full compromise requires SYSTEM, Administrator, or an administrator-equivalent shell.
+- Modified exploit code must be included with its original source, modifications, and rationale.
+- The final report must be a PDF inside an unencrypted `.7z` archive. [help.offsec](https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide)
+
+### Restrictions
+
+OffSec prohibits:
+
+- Spoofing, including ARP, DNS, NBNS, and IP spoofing.
+- Commercial tools and services.
+- Automatic exploitation tools such as SQLmap and automated exploit frameworks.
+- Mass vulnerability scanners.
+- AI chatbots.
+- Features that perform prohibited actions automatically.
+
+Metasploit and Meterpreter are restricted to one target. The first target against which you use restricted Metasploit functionality effectively becomes your selected Metasploit target. Metasploit cannot be used for pivoting. [help.offsec](https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide)
+
+OffSec states that tools such as Nmap, Nmap NSE, Nikto, Burp Suite Free, DirBuster, BloodHound, SharpHound, Rubeus, PowerView, NetExec, and Evil-WinRM may be used subject to the detailed exam rules and tool behavior. Always re-check the official exam guide immediately before taking the exam. [help.offsec](https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide)
+
+### Current domains
+
+OffSec’s current body-of-knowledge reference lists these weighted domains:
+
+| Domain | Weight |
+|---|---:|
+| Documenting Findings | 33% |
+| Active Directory | 26% |
+| Escalating Privileges | 18% |
+| Identifying Vulnerabilities | 12% |
+| Exploiting Systems | 11% |
+
+ [help.offsec](https://help.offsec.com/hc/en-us/articles/37192004980628-Authoritative-References-List-OSCP)
+
+This weighting changes how you should study: reporting, privilege escalation, and AD are not secondary topics.
+
+### Skill dependency map
+
+```text
+Networking
+    ↓
+Linux and Windows fundamentals
+    ↓
+Enumeration
+    ↓
+Attack-surface mapping
+    ↓
+Vulnerability identification
+    ↓
+Initial access
+    ↓
+Shell handling
+    ↓
+Local enumeration
+    ↓
+Privilege escalation
+    ↓
+Credential discovery
+    ↓
+Active Directory
+    ↓
+Lateral movement
+    ↓
+Pivoting
+    ↓
+Domain compromise
+    ↓
+Evidence and reporting
+```
+
+A weakness in networking causes errors later. For example, if you do not understand routing, you may misinterpret an unreachable internal service as a dead service rather than a pivoting opportunity.
+
+## 2. Core Methodology
+
+### The seven-question model
+
+For every finding, ask:
+
+1. **What is it?**
+2. **Why does it exist?**
+3. **How does it work technically?**
+4. **How would enumeration reveal it?**
+5. **How could it become an attack path in an authorized lab?**
+6. **How should it be defended or detected?**
+7. **Which other concepts does it connect to?**
+
+### Finding versus attack path
+
+Finding a vulnerability is not the same as finding a usable route to compromise.
+
+Example:
+
+```text
+Old Apache version
+    ↓
+Is the vulnerable module enabled?
+    ↓
+Is the service reachable?
+    ↓
+Does the exploit work against this configuration?
+    ↓
+Can it produce code execution or useful disclosure?
+    ↓
+Does the resulting access help achieve the objective?
+```
+
+A version number is evidence for a hypothesis, not proof of exploitability.
+
+### Enumeration loop
+
+```text
+Discover
+  ↓
+Identify
+  ↓
+Enumerate deeply
+  ↓
+Interpret evidence
+  ↓
+Form a hypothesis
+  ↓
+Validate safely
+  ↓
+Exploit or discard
+  ↓
+Re-enumerate using new privileges
+```
+
+Re-enumeration is essential because access changes visibility. A low-privilege shell may reveal local files, credentials, interfaces, scheduled tasks, domain membership, or services invisible from outside.
+
+## 3. Networking Foundations
+
+### Protocol reasoning matrix
+
+| Protocol | Purpose | Typical ports | Pentesting questions |
+|---|---|---:|---|
+| DNS | Name resolution and service discovery | 53 TCP/UDP | Can names, records, or zone transfers reveal hosts? |
+| DHCP | Dynamic address configuration | 67/68 UDP | What network parameters and internal routes are provided? |
+| HTTP/HTTPS | Web communication | 80/443 | What application, users, files, parameters, and trust boundaries exist? |
+| FTP | File transfer | 20/21 | Is anonymous access enabled? Are files writable or credential-bearing? |
+| SSH | Secure remote administration | 22 | Are credentials or keys available? What users and algorithms are supported? |
+| SMTP | Email transfer | 25, 465, 587 | Can users be enumerated? Is relay misconfigured? |
+| SMB | Windows file and remote-service sharing | 139/445 | What shares, sessions, permissions, and credentials exist? |
+| LDAP | Directory queries | 389/636 | What domain objects and relationships can the account read? |
+| Kerberos | Active Directory authentication | 88 | Are service accounts, tickets, or delegation relationships exposed? |
+| SNMP | Network-management information | 161 UDP | Do community strings disclose system or network data? |
+| WinRM | Windows remote management | 5985/5986 | Do discovered credentials permit remote administration? |
+
+### TCP and UDP interpretation
+
+TCP creates a connection and provides delivery, sequencing, and retransmission. UDP is connectionless and often appears in DNS, SNMP, DHCP, and custom services.
+
+A filtered port does not mean the service is absent. It may mean:
+
+- A firewall dropped the probe.
+- The service only responds to certain source addresses.
+- The scan type was unsuitable.
+- The service is UDP and was not tested correctly.
+- Network routing is incomplete.
+
+### Scenario reasoning
+
+#### Scenario A: Ports 22 and 80
+
+Questions:
+
+- What SSH implementation and version are present?
+- Does HTTP redirect to HTTPS?
+- What web technologies, virtual hosts, directories, parameters, and files exist?
+- Does the web application disclose usernames, keys, configuration, or passwords?
+- Can web credentials be reused for SSH?
+- Is SSH exposed for a specific user or only for key-based login?
+
+#### Scenario B: Ports 80, 139, and 445
+
+This suggests a Windows host or a Samba service. Investigate:
+
+- Hostname and domain/workgroup.
+- SMB signing.
+- Anonymous or guest access.
+- Share names and permissions.
+- Files containing credentials.
+- Web content that references SMB paths or usernames.
+- Whether the same credentials work across HTTP and SMB.
+
+#### Scenario C: UDP 161
+
+Ask:
+
+- Is SNMP responding?
+- Is the community string known or discoverable in the lab?
+- Does the response disclose interfaces, routes, processes, software, or usernames?
+- Does the data reveal another internal host or service?
+- Can the information improve credential guessing or vulnerability research?
+
+#### Scenario D: An unusual service
+
+Do not immediately search for an exploit. First determine:
+
+- Protocol behavior.
+- Authentication requirements.
+- Banner and version.
+- Expected client.
+- Input format.
+- Whether it is a custom application.
+- Whether the service exposes files, commands, or administrative functions.
+
+## 4. Linux for Pentesters
+
+| Topic | Normal purpose | Security implication | Enumeration focus |
+|---|---|---|---|
+| Permissions | Control read/write/execute access | Weak ownership enables abuse | Files, directories, writable paths |
+| SUID | Execute a file with owner privileges | Dangerous binaries can elevate | SUID files and behavior |
+| Capabilities | Grant selected kernel privileges | Excessive capabilities may bypass boundaries | File capabilities |
+| Cron | Schedule tasks | Writable scripts or unsafe paths may execute as another user | Timers, jobs, scripts |
+| Services | Run background processes | Weak service files or credentials may enable escalation | Processes, units, configuration |
+| PATH | Locate executables | Writable directories can cause command substitution | PATH order and writable locations |
+| Environment | Configure processes | Secrets and unsafe variables may be exposed | Environment of processes and users |
+| SSH | Remote administration | Keys, agent forwarding, and configuration may expose access | Keys, authorized keys, config |
+| Logs | Record activity | Secrets and usernames may appear | Authentication, application, and backup logs |
+| Mounts | Attach filesystems | Sensitive or writable mounts may expose data | Mounted disks and network shares |
+
+### Linux privilege-escalation model
+
+Classify findings into:
+
+1. **Identity** — who am I, what groups do I belong to?
+2. **Privilege delegation** — sudo rules, SUID, capabilities.
+3. **Execution paths** — cron, systemd, services, PATH.
+4. **Writable resources** — scripts, binaries, configuration, directories.
+5. **Credentials** — files, history, environment, SSH keys.
+6. **Sensitive data** — backups, databases, logs, mounted filesystems.
+7. **Kernel and software weaknesses** — only after configuration paths are examined.
+
+For each candidate:
+
+```text
+Can I influence an execution context?
+    ↓
+Does that context run with greater privilege?
+    ↓
+Can I control code, arguments, configuration, or input?
+    ↓
+Can I reproduce the effect safely?
+    ↓
+Can I prove the resulting identity?
+```
+
+Automated enumeration scripts are useful for generating leads, but every result must be manually confirmed.
+
+## 5. Windows for Pentesters
+
+### Important concepts
+
+- **Tokens** represent a process’s security identity and privileges.
+- **Integrity levels** influence what a process can modify.
+- **UAC** separates administrative users from elevated administrator processes.
+- **NTFS ACLs** define permissions on files and directories.
+- **Services** run background programs, often under powerful accounts.
+- **Scheduled Tasks** execute commands at defined times or events.
+- **The Registry** stores configuration, startup behavior, and application data.
+- **PowerShell** provides administration and scripting capabilities.
+- **IIS** hosts web applications and may expose configuration or application files.
+
+### Windows privilege-escalation candidates
+
+| Candidate | Evidence | Conceptual mechanism |
+|---|---|---|
+| Weak service binary permissions | Low-privileged user can replace or modify executable | Service launches attacker-controlled code |
+| Weak service configuration | User can alter service path or parameters | Service starts a different command |
+| Unquoted service path | Service path contains spaces and lacks quotes | Windows may resolve an unintended executable |
+| Writable scheduled-task script | Task runs as a privileged account | Modified script executes with that account |
+| Weak registry permissions | Startup or service-related keys are writable | Privileged process loads altered configuration |
+| Credential exposure | Passwords in files, scripts, registry, or command lines | Reuse provides privileged authentication |
+| DLL search-order weakness | Writable directory precedes trusted DLL location | Application loads attacker-controlled DLL |
+| PATH weakness | Privileged application resolves a writable executable first | Command substitution |
+| AlwaysInstallElevated | Policy enabled for both machine and user | Installer package executes elevated |
+| Excessive application privileges | Application runs as a powerful account | Application weakness becomes system compromise |
+
+Validation should answer:
+
+- Which account executes the vulnerable component?
+- What exact resource can the current user modify?
+- Is the component actually triggered?
+- Does the modified component execute in the intended context?
+- Can success be proved without damaging the lab?
+
+## 6. Web Pentesting
+
+OWASP’s Web Security Testing Guide uses a black-box methodology and organizes testing into areas such as information gathering, configuration, identity, authentication, authorization, session management, injection, error handling, cryptography, business logic, and client-side testing. [owasp](https://owasp.org/www-project-web-security-testing-guide/)
+
+### Web assessment sequence
+
+```text
+Identify server and framework
+    ↓
+Map URLs, directories, files, APIs, and virtual hosts
+    ↓
+Inspect requests, responses, cookies, and headers
+    ↓
+Identify users, roles, and authentication boundaries
+    ↓
+Test input handling and file behavior
+    ↓
+Review source code and JavaScript
+    ↓
+Form a vulnerability hypothesis
+    ↓
+Validate with a controlled request
+    ↓
+Determine impact and escalation path
+```
+
+### Vulnerability reasoning
+
+| Vulnerability | Root cause | Recognition | Authorized validation | Possible impact |
+|---|---|---|---|---|
+| SQL injection | Input reaches a query unsafely | Errors, response changes, timing differences | Compare controlled inputs in a lab | Data access or code execution depending on DB |
+| Command injection | User input reaches an OS command | Output, timing, or controlled side effect | Use harmless lab commands | Server-side code execution |
+| Path traversal | File path is insufficiently constrained | Parameters resembling file paths | Request a known harmless file | Disclosure of configuration or secrets |
+| File inclusion | Application loads user-controlled resources | Include-like parameters | Include a safe lab resource | Source disclosure or code execution |
+| File upload flaw | Type, name, or storage is weakly controlled | Upload accepts executable or dangerous content | Upload a harmless test artifact | Code execution or stored content |
+| IDOR | Authorization depends on object identifier | Changing IDs reveals another user’s data | Use two lab accounts | Unauthorized data access |
+| SSRF | Server fetches attacker-controlled URL | URL/import/webhook features | Request a lab-controlled endpoint | Internal service access |
+| SSTI | Input becomes a template expression | Template syntax evaluated | Use harmless expression | Server-side code execution |
+| Authentication weakness | Credentials or sessions are poorly protected | Predictable tokens, default credentials | Test only lab accounts | Account takeover |
+| Misconfiguration | Unsafe defaults or exposed management | Debug pages, directory listings, backups | Access non-destructive resources | Information disclosure or administration |
+
+The key question is not “Does this payload work?” but:
+
+> “What trust boundary does this input cross, and what higher-impact operation becomes reachable if the boundary is bypassed?”
+
+## 7. Initial Access and Exploitation
+
+### Initial-access framework
+
+Rank possible paths by:
+
+1. Evidence quality.
+2. Reliability.
+3. Required privileges.
+4. Reversibility.
+5. Likely impact.
+6. Time required.
+7. Compatibility with the target.
+
+Potential paths include:
+
+- Valid credentials.
+- Credential reuse.
+- Exposed administrative interfaces.
+- Misconfigured shares.
+- Vulnerable web functions.
+- File upload.
+- Command injection.
+- Public vulnerability with matching version and configuration.
+- Information disclosure leading to a stronger attack.
+
+### Exploitation troubleshooting tree
+
+```text
+Exploit failed
+    ↓
+Is the target actually vulnerable?
+    ↓
+Does the version and configuration match?
+    ↓
+Is authentication required?
+    ↓
+Is the architecture correct?
+    ↓
+Is the payload compatible?
+    ↓
+Is the callback address correct?
+    ↓
+Can the target reach the callback?
+    ↓
+Is a firewall filtering traffic?
+    ↓
+Can the result be reproduced manually?
+    ↓
+Discard, modify, or pursue another hypothesis
+```
+
+Read exploit code before using it. Identify:
+
+- Required arguments.
+- Authentication requirements.
+- File locations.
+- Architecture assumptions.
+- Payload format.
+- Callback behavior.
+- Cleanup requirements.
+- Whether the code performs more than you intend.
+
+### Shell concepts
+
+A reverse shell causes the target to connect back to the tester. A bind shell listens on the target and requires the tester to connect to it. Staged payloads transfer a smaller initial component that retrieves additional code; stageless payloads contain more functionality in one payload.
+
+A shell is not automatically stable. Check:
+
+- Current user.
+- Current directory.
+- Terminal type.
+- Input/output behavior.
+- Whether commands survive disconnects.
+- Whether the shell can transfer files.
+- Whether the shell is suitable for evidence collection.
+
+## 8. Credentials
+
+Credential locations should be treated as an evidence map:
+
+| Location | Why credentials appear | Risk |
+|---|---|---|
+| Configuration files | Applications need connection strings | Database or service access |
+| Shell history | Users repeat administrative commands | Password or token disclosure |
+| Environment variables | Services receive secrets at runtime | Process or local-user exposure |
+| Backups | Convenience and recovery | Historical privileged credentials |
+| SSH keys | Key-based administration | Remote access |
+| Web source and JavaScript | Developers expose endpoints or keys | Application or cloud access |
+| Windows scripts | Automation requires credentials | Local or domain compromise |
+| Registry and policy files | Applications store configuration | Credential reuse |
+| Logs | Authentication and debugging data | Username, token, or secret leakage |
+| Shares | Users exchange operational files | Broad organizational disclosure |
+
+Distinguish:
+
+- **Brute force:** many passwords against one account.
+- **Password spraying:** one or a few passwords against many accounts.
+- **Credential stuffing:** known username/password pairs reused against another service.
+- **Hash attacks:** attempting to recover or use password-derived values.
+
+Credential attacks must respect lab scope and lockout risk.
+
+## 9. Active Directory
+
+### Core model
+
+- A **domain** is an administrative and authentication boundary.
+- A **domain controller** provides services including LDAP and Kerberos.
+- A **forest** is the highest AD trust and schema boundary.
+- A **tree** is a connected group of domains sharing a namespace.
+- **OUs** organize objects and support policy application.
+- **Security principals** include users, groups, computers, and service accounts.
+- **SPNs** associate services with accounts for Kerberos authentication.
+- **ACLs** define who may perform which actions on objects.
+- **Group Policy** centrally applies configuration and security settings.
+
+### AD attack graph
+
+```text
+Supplied domain credentials
+    ↓
+Identify domain, user, groups, computers
+    ↓
+Enumerate SMB shares and permissions
+    ↓
+Inspect sessions, logged-on users, and service accounts
+    ↓
+Identify SPNs, delegation, and ACL relationships
+    ↓
+Find credentials or authentication opportunities
+    ↓
+Move to a workstation or server
+    ↓
+Re-enumerate in the new context
+    ↓
+Abuse privilege relationships
+    ↓
+Reach the domain controller
+    ↓
+Obtain domain-level control in the lab
+```
+
+### Why AD enumeration is different
+
+In a stand-alone machine, the principal question may be:
+
+> “What local weakness gives me root or SYSTEM?”
+
+In AD, the question becomes:
+
+> “What relationships give my current identity influence over another principal or computer?”
+
+A low-privilege user may be valuable because:
+
+- It belongs to a useful group.
+- It can read a share.
+- It has an SPN relationship.
+- It has an ACL right over another object.
+- It can access a session or administrative interface.
+- Its credentials are reused elsewhere.
+
+BloodHound represents these relationships as an attack graph. The tool does not create the path; it helps visualize relationships that must still be interpreted and validated.
+
+## 10. Kerberos
+
+### Authentication flow
+
+```text
+Client → KDC: AS-REQ
+KDC → Client: TGT
+Client → KDC: TGS-REQ for a service SPN
+KDC → Client: Service ticket
+Client → Service: Authenticated request
+```
+
+- The **KDC** contains the Authentication Service and Ticket Granting Service.
+- A **TGT** proves the user authenticated to the domain.
+- A **TGS** authorizes access to a particular service.
+- An **SPN** identifies a service instance and its account.
+
+### Offensive concepts
+
+| Technique | Prerequisites | Why it works | Defensive focus |
+|---|---|---|---|
+| Kerberoasting | Access to request service tickets and discover SPNs | Service-ticket material can be attacked offline | Strong service passwords, managed service accounts |
+| AS-REP roasting | User does not require preauthentication | KDC returns a crackable response without proving possession first | Require preauthentication, monitor requests |
+| Pass-the-Ticket | Access to a valid ticket | Authentication can occur without the cleartext password | Ticket monitoring, credential protection |
+| Delegation abuse | Misconfigured delegation rights | A service may impersonate users to another service | Constrain delegation, monitor changes |
+| Credential reuse | Same secret works across systems | One compromise expands access | Unique secrets and privileged-account separation |
+
+## 11. Lateral Movement and Pivoting
+
+### When should you move laterally?
+
+Move laterally when the current host provides:
+
+- Credentials for another system.
+- Network visibility unavailable to the attacker.
+- A trust relationship.
+- A service that is reachable only internally.
+- A route toward the objective.
+- A stronger privilege context.
+
+Do not move merely because another host exists.
+
+### Pivot model
+
+```text
+Attacker
+   ↓
+Compromised Host A
+   ↓
+Internal Network
+   ↓
+Host B
+   ↓
+Host C
+```
+
+Before pivoting, determine:
+
+- Which interfaces Host A has.
+- Which routes and subnets it can reach.
+- Which internal ports respond.
+- Whether the pivot is stable.
+- Whether traffic must be proxied or forwarded.
+- Which source address the internal target sees.
+
+A SOCKS proxy forwards application connections through the pivot. Local port forwarding maps a local attacker port to a remote destination through the pivot. Remote forwarding exposes a listener on the pivot or internal side that reaches back toward the attacker.
+
+The important reasoning change is:
+
+```text
+Before pivot: “What can I see from my machine?”
+After pivot:  “What can Host A see that I could not?”
+```
+
+## 12. Post-Exploitation
+
+Post-exploitation must be objective-driven:
+
+1. Confirm identity and privileges.
+2. Identify host role and domain membership.
+3. Enumerate interfaces, routes, and neighboring systems.
+4. Search for relevant credentials and configuration.
+5. Determine whether escalation is possible.
+6. Identify whether the host enables lateral movement.
+7. Collect only authorized evidence.
+8. Avoid unnecessary persistence or destructive actions.
+9. Document the exact chain.
+
+A successful shell is a new observation point, not the end of enumeration.
+
+## 13. “Why Is Nothing Working?”
+
+| Symptom | Failed assumption | Corrective question |
+|---|---|---|
+| Nmap shows nothing | Target or route is wrong | Can I reach the host? Is the scan type appropriate? |
+| Directory scan is empty | Wordlist, extension, or vhost assumption is wrong | What does the application itself reveal? |
+| Exploit crashes | Version/configuration mismatch | Did I read and adapt the exploit? |
+| Reverse shell fails | Callback route or payload assumption is wrong | Can the target reach my listener? |
+| File transfer fails | Protocol or permissions are unsuitable | What transfer paths already exist? |
+| PrivEsc script finds too much | Output was treated as proof | Which result is actually exploitable? |
+| Credentials fail | Username format or authentication protocol is wrong | Where did the credential come from, and what service accepts it? |
+| AD attack fails | Domain, SPN, time, or privilege assumption is wrong | What exact prerequisite is missing? |
+| Pivot fails | Route and proxy behavior are misunderstood | Can the pivot host reach the destination directly? |
+
+### Stuck protocol
+
+Write down:
+
+- What I know.
+- What I do not know.
+- Which assumptions I am making.
+- Which exposed services remain shallowly enumerated.
+- Which evidence supports the current hypothesis.
+- What evidence would disprove it.
+- Whether access changed the attack surface.
+- Whether two unrelated findings can be correlated.
+- Whether this path deserves another fixed time block.
+
+“Try harder” means increasing the quality of reasoning, not the number of commands.
+
+## 14. Tool Decision Matrix
+
+| Tool | Purpose | Question | Output interpretation | Next action |
+|---|---|---|---|---|
+| Nmap | Network discovery and service mapping | What is reachable? | Ports, services, versions, scripts | Enumerate each service |
+| Netcat | Manual connectivity and listeners | Can I connect or receive a shell? | Raw service behavior | Identify protocol or stabilize shell |
+| `curl` | HTTP interaction | How does the application respond? | Headers, status, body, redirects | Compare requests and map behavior |
+| Gobuster/ffuf | Content discovery | What paths or hosts are hidden? | Valid paths, statuses, sizes | Inspect discovered resources |
+| Burp Suite Free | Request analysis and modification | What changes when input changes? | Requests, responses, cookies | Test authentication, authorization, input |
+| Nikto | Web configuration clues | Are common unsafe defaults present? | Candidate findings | Manually validate |
+| SMB tools | Share and host enumeration | What can this identity access? | Shares, users, policies, sessions | Inspect permissions and files |
+| NetExec | Windows/AD interaction | Which credentials work where? | Authentication and host results | Validate reuse and permissions |
+| Impacket | Protocol-specific Windows operations | What does the credential permit? | Remote execution, tickets, queries | Document and re-enumerate |
+| BloodHound | Relationship analysis | Which graph paths exist? | ACL, group, session, delegation edges | Validate a promising edge |
+| PowerShell | Windows administration and inspection | What does the host expose? | Processes, services, ACLs, registry | Classify escalation paths |
+| Evil-WinRM | WinRM shell access | Can this account administer remotely? | Interactive PowerShell session | Enumerate host and domain |
+| Chisel/Ligolo-ng | Tunneling and pivoting | What internal services can the pivot expose? | Proxied routes or forwarded ports | Re-scan from the new vantage point |
+| Metasploit | Exploitation framework | Is this permitted and worth using? | Module result | Respect the one-target restriction |
+
+Use a tool only when you can state:
+
+> “I am using this because I need to answer ___.”
+
+## 15. Reporting Framework
+
+A professional technical finding should contain:
+
+1. Title.
+2. Severity and affected asset.
+3. Description.
+4. Technical root cause.
+5. Evidence.
+6. Reproduction steps.
+7. Exploitation narrative.
+8. Impact.
+9. Remediation.
+10. Detection recommendations.
+11. References.
+
+### Fictional example
+
+**Finding:** Writable scheduled-task script enables SYSTEM execution  
+**Asset:** `10.10.10.25`  
+**Severity:** High
+
+**Description:** A scheduled task executes `/opt/backup/backup.sh` as a privileged account. The script is writable by the compromised user.
+
+**Evidence:** File ownership and permissions show the user can modify the script; task configuration confirms privileged execution.
+
+**Attack narrative:** The tester validated that controlled lab code placed in the script executed during the task interval and confirmed the resulting identity using an interactive shell.
+
+**Impact:** An attacker with local access could execute commands with SYSTEM-level privileges.
+
+**Remediation:**
+
+- Restrict write permissions on the script and parent directory.
+- Run the task under a least-privilege account.
+- Monitor changes to scheduled-task files.
+- Review task configuration and file ACLs regularly.
+
+## 16. Practice System
+
+### Recommended progression
+
+| Level | Capability | Practice type |
+|---|---|---|
+| 1 | Networking, Linux, basic enumeration | Guided beginner labs |
+| 2 | Single vulnerability and manual validation | Topic-based web and service labs |
+| 3 | Enumeration → shell → PrivEsc | Stand-alone machines |
+| 4 | Multiple leads and false positives | Intermediate machines |
+| 5 | Domain users, clients, servers, DC | AD-focused labs |
+| 6 | Internal-only services | Pivoting and tunneling labs |
+| 7 | Time-limited execution and reporting | Full practice simulations |
+
+Suitable legal platforms include OffSec PEN-200 labs and challenge environments, Hack The Box Academy/Starting Point, TryHackMe learning paths, PortSwigger Web Security Academy, and VulnHub. Confirm current platform rules before using any technique.
+
+OffSec specifically recommends completing PEN-200 modules, capstone labs, challenge labs, AD sets, and practice reporting. [help.offsec](https://help.offsec.com/hc/en-us/articles/4547917816468-OffSec-OSCP-Exam-with-AD-Preparation)
+
+## 17. Thirty Scenario Prompts
+
+Use these without immediately consulting solutions.
+
+1. `22/tcp OpenSSH`, `80/tcp Apache`; the homepage contains a company name. What do you enumerate next?
+2. HTTP redirects to a hostname not present in DNS. What hypothesis does this create?
+3. SMB exposes a read-only share containing a backup archive. What should you inspect?
+4. SMB permits guest access but shows no files. What other metadata may still matter?
+5. UDP/161 responds with system information. How could this change your attack surface?
+6. FTP permits anonymous login and exposes a writable directory. What is the security question?
+7. SSH accepts only public-key authentication. Where might a key or username be found?
+8. A web parameter appears to select a file. What distinguishes traversal from inclusion?
+9. A file upload accepts an image but stores it under a predictable path. What must be validated?
+10. A login page returns different messages for valid and invalid usernames. What risk exists?
+11. A web API exposes object IDs. How would you test authorization with two lab accounts?
+12. A custom service exposes a banner but no documentation. How do you infer its protocol?
+13. A Linux user belongs to a group associated with backup operations. What should you inspect?
+14. A root-owned cron script is writable by the current user. What evidence is still needed?
+15. A SUID binary is unusual but appears harmless. How do you determine whether it matters?
+16. A process environment contains a database password. What access does that credential provide?
+17. A Windows service executable is writable by a regular user. What controls whether this is exploitable?
+18. A scheduled task runs a script from a user-writable directory. What should you verify?
+19. A service path contains spaces and is unquoted. What is the precise hypothesis?
+20. A PowerShell script contains a domain password. Where else should you test it, within the lab?
+21. Supplied AD credentials can read one share. What relationships might the share reveal?
+22. A user has an SPN but no administrative group membership. Why could the account still matter?
+23. BloodHound shows a potentially useful ACL edge. What must be manually validated?
+24. A domain user can authenticate to one workstation but not another. What does this reveal?
+25. A compromised client has two network interfaces. What should be checked before pivoting?
+26. An internal web server is reachable only from the compromised client. Which proxy model fits?
+27. An exploit works locally but not remotely. Which assumptions should be tested?
+28. A reverse shell connects and immediately closes. What shell and payload assumptions may be wrong?
+29. You find several old vulnerabilities but no matching configuration. How do you prioritize?
+30. You have one root shell and one AD user credential. What should you document and re-enumerate first?
+
+For each scenario, write:
+
+```text
+Observation:
+Unknowns:
+Hypothesis:
+Validation evidence:
+Potential impact:
+Next action:
+Discard condition:
+```
+
+## 18. Interview and Exam Questions
+
+### Beginner
+
+1. What does an open TCP port actually prove?
+2. Why can a filtered port still be important?
+3. What is the difference between authentication and authorization?
+4. Why should a web server be tested manually after directory discovery?
+5. Why can a username be as valuable as a password?
+6. What does a Linux file’s execute permission mean?
+7. Why is group membership important during privilege escalation?
+8. What is the purpose of DNS in an internal network?
+9. Why are service versions evidence rather than proof?
+10. What information should every shell session record?
+
+### Intermediate
+
+1. A scan shows HTTP but no obvious vulnerability. What questions follow?
+2. Why might a writable directory matter even if no executable is present?
+3. What makes credential reuse a dangerous assumption?
+4. How do you distinguish a likely false positive from an exploit path?
+5. Why should you inspect source code and JavaScript?
+6. What changes after obtaining valid web credentials?
+7. Why is SMB relevant to both stand-alone Windows and AD?
+8. What does an ACL edge in AD represent?
+9. Why might a pivot expose more than a port forward?
+10. How would you troubleshoot an apparently dead exploit?
+
+### OSCP-level
+
+1. You have low-privilege access but no obvious PrivEsc. How do you classify the host?
+2. How would you choose between three possible initial-access paths?
+3. Why can an AD user with no elevated group membership still be valuable?
+4. What evidence proves a service misconfiguration is exploitable?
+5. How do you decide when to abandon a hypothesis?
+6. Why should you enumerate a domain again after lateral movement?
+7. What is the relationship among an SPN, service account, and Kerberos ticket?
+8. How can an internal-only web application become reachable?
+9. What makes a report step reproducible?
+10. How should time management change after obtaining partial points?
+
+### Privilege-escalation questions
+
+1. What executes the candidate component?
+2. Under which account does it execute?
+3. What can the current user modify?
+4. Is the modified resource actually triggered?
+5. What evidence proves the new identity?
+6. Is the issue configuration-based or vulnerability-based?
+7. Could the path be safer to validate manually?
+8. What other credentials does the new context expose?
+9. Could the finding support lateral movement instead of local escalation?
+10. How would you explain root cause to a defender?
+
+### AD questions
+
+1. What is the purpose of a domain controller?
+2. Why does LDAP enumeration matter?
+3. What is the difference between a user’s group membership and an ACL right?
+4. Why are sessions useful in an attack graph?
+5. What is an SPN?
+6. Why are service accounts often targeted?
+7. What does delegation change?
+8. Why does supplied AD access simulate a breach scenario?
+9. Why should shares be enumerated with the current identity?
+10. How do relationships create multi-step attack paths?
+
+## 19. Knowledge Assessment
+
+Do not look up answers while taking this diagnostic. Score each item as:
+
+- 0: Cannot answer.
+- 1: Definition only.
+- 2: Can explain evidence and reasoning.
+- 3: Can apply in a lab and document it.
+
+### Networking: 20
+
+1. Explain a TCP handshake.
+2. Interpret an open, closed, and filtered port.
+3. Explain routing versus switching.
+4. Explain ARP’s security relevance.
+5. Calculate hosts in a subnet.
+6. Explain NAT.
+7. Compare TCP and UDP.
+8. Explain DNS resolution.
+9. Explain TLS at a high level.
+10. Explain HTTP request structure.
+11. Explain sockets.
+12. Explain ICMP limitations.
+13. Explain IPv6 reconnaissance differences.
+14. Explain SMB’s relationship to Windows.
+15. Explain LDAP’s relationship to AD.
+16. Explain Kerberos port usage.
+17. Explain SMTP enumeration.
+18. Explain SNMP information disclosure.
+19. Explain why UDP scans are difficult.
+20. Design a scan-validation strategy.
+
+### Linux: 20
+
+1. Explain Linux ownership and mode bits.
+2. Explain SUID.
+3. Explain capabilities.
+4. Explain sudo policy.
+5. Explain cron risks.
+6. Explain systemd services.
+7. Explain PATH hijacking.
+8. Explain process enumeration.
+9. Explain mounted filesystems.
+10. Explain SSH key permissions.
+11. Identify credential locations.
+12. Interpret a writable script.
+13. Analyze a suspicious SUID binary.
+14. Explain environment-variable leakage.
+15. Explain shell stabilization.
+16. Explain log relevance.
+17. Explain how groups affect access.
+18. Explain service-account risk.
+19. Build a Linux PrivEsc checklist.
+20. Write a reproducible PrivEsc finding.
+
+### Windows: 20
+
+1. Explain tokens.
+2. Explain integrity levels.
+3. Explain UAC.
+4. Explain NTFS ACLs.
+5. Explain services.
+6. Explain scheduled tasks.
+7. Explain registry security relevance.
+8. Explain PowerShell’s pentesting value.
+9. Explain WinRM.
+10. Explain SMB.
+11. Analyze an unquoted service path.
+12. Analyze weak service permissions.
+13. Analyze a writable scheduled-task script.
+14. Explain DLL search order.
+15. Explain AlwaysInstallElevated conceptually.
+16. Identify credential storage locations.
+17. Explain process and service enumeration.
+18. Explain administrator versus SYSTEM.
+19. Build a Windows PrivEsc checklist.
+20. Write evidence for a Windows escalation.
+
+### Web, enumeration, exploitation, AD, pivoting, and reporting
+
+Create equivalent tests using the same format: for each topic, require definition, recognition, validation, impact, mitigation, and connection to the attack chain.
+
+A useful readiness interpretation:
+
+| Score pattern | Interpretation |
+|---|---|
+| Mostly definition-level answers | Beginner |
+| Can enumerate but struggles to connect findings | Developing |
+| Can form and validate multi-step hypotheses | Intermediate |
+| Can solve unfamiliar machines and document reproducibly | OSCP-ready |
+| Can reason across AD, pivoting, exploitation, and reporting under time pressure | Strong |
+
+This is a diagnostic, not a guarantee of exam readiness.
+
+## 20. Twelve-Week Roadmap
+
+### Week 1 — Networking
+
+- Concepts: TCP/IP, subnetting, routing, DNS, ports.
+- Practice: Build a small virtual network and observe traffic.
+- Labs: Basic network discovery exercises.
+- Notes: Protocol-purpose-port-enumeration table.
+- Self-test: Explain every result in a sample scan.
+- Competency: Interpret reachability and service exposure.
+
+### Week 2 — Linux
+
+- Concepts: Filesystem, permissions, users, processes, services.
+- Practice: Create users, groups, SUID files, cron jobs, and systemd units.
+- Labs: Beginner Linux machines.
+- Notes: Linux PrivEsc decision tree.
+- Self-test: Explain why each misconfiguration matters.
+- Competency: Perform structured local enumeration.
+
+### Week 3 — Windows
+
+- Concepts: Services, tasks, ACLs, registry, PowerShell, tokens.
+- Practice: Build a Windows VM and create controlled service/task weaknesses.
+- Labs: Beginner Windows machines.
+- Notes: Windows PrivEsc evidence checklist.
+- Self-test: Classify findings by execution context.
+- Competency: Identify plausible escalation paths.
+
+### Week 4 — Enumeration
+
+- Concepts: Discovery, service detection, banners, SMB, DNS, SNMP, SMTP.
+- Practice: Scan the same lab from multiple angles.
+- Labs: Enumeration-focused machines.
+- Notes: Per-service question list.
+- Self-test: Produce an attack-surface map from scan output.
+- Competency: Turn observations into hypotheses.
+
+### Week 5 — Web foundations
+
+- Concepts: Requests, responses, sessions, cookies, parameters, APIs, virtual hosts.
+- Practice: Use Burp Free and `curl` against intentionally vulnerable applications.
+- Labs: PortSwigger authentication and information-disclosure labs.
+- Notes: Web testing workflow.
+- Self-test: Explain every request modification.
+- Competency: Map application trust boundaries.
+
+### Week 6 — Web exploitation
+
+- Concepts: Traversal, inclusion, uploads, command injection, SQL injection, authorization.
+- Practice: Validate vulnerabilities with harmless lab inputs.
+- Labs: PortSwigger and web-focused machines.
+- Notes: Root cause → evidence → impact → mitigation.
+- Self-test: Distinguish vulnerability from viable initial access.
+- Competency: Manually validate web attack paths.
+
+### Week 7 — Initial access and shells
+
+- Concepts: Public exploits, payloads, reverse shells, bind shells, TTYs.
+- Practice: Reproduce exploits manually and troubleshoot callbacks.
+- Labs: Multi-step stand-alone machines.
+- Notes: Exploitation troubleshooting tree.
+- Self-test: Diagnose failed payloads without changing five variables at once.
+- Competency: Obtain and stabilize authorized lab access.
+
+### Week 8 — Privilege escalation
+
+- Concepts: Linux and Windows escalation categories.
+- Practice: Enumerate manually, then compare with automation.
+- Labs: PrivEsc-focused machines.
+- Notes: Evidence-based escalation table.
+- Self-test: Prove exploitability before exploitation.
+- Competency: Reach root/SYSTEM with reproducible evidence.
+
+### Week 9 — Credentials and AD fundamentals
+
+- Concepts: Domains, DCs, LDAP, users, groups, shares, Kerberos.
+- Practice: Build or use a small AD lab.
+- Labs: AD introductory environments.
+- Notes: AD object and relationship map.
+- Self-test: Explain supplied credentials as an attack starting point.
+- Competency: Enumerate a domain with a normal user.
+
+### Week 10 — AD attacks and lateral movement
+
+- Concepts: SPNs, roasting concepts, ACLs, sessions, delegation, SMB, WinRM, RDP.
+- Practice: Validate relationships manually and with BloodHound.
+- Labs: AD challenge sets.
+- Notes: Attack graph with prerequisites.
+- Self-test: Explain why each edge is usable.
+- Competency: Move across a multi-machine domain lab.
+
+### Week 11 — Pivoting and reporting
+
+- Concepts: Routes, SOCKS, forwarding, tunneling, evidence, findings.
+- Practice: Reach internal services through a compromised host.
+- Labs: Pivoting scenarios and internal networks.
+- Notes: Pivot visibility diagram.
+- Self-test: Write a complete technical finding.
+- Competency: Connect internal enumeration to a documented attack narrative.
+
+### Week 12 — Simulation
+
+- Concepts: Integration and time management.
+- Practice: Complete a 24-hour-style simulation with breaks and documentation.
+- Labs: OffSec challenge AD sets and stand-alone machines.
+- Notes: Personal methodology and stuck protocol.
+- Self-test: Review every abandoned hypothesis.
+- Competency: Work independently, prioritize points, and submit a reproducible report.
+
+### Daily templates
+
+#### Two to three hours
+
+- 20 minutes: Review notes and previous failures.
+- 50 minutes: Learn one concept.
+- 60 minutes: Practice in a legal lab.
+- 20 minutes: Document evidence and reasoning.
+- 10 minutes: Write one self-test question.
+
+#### Four to six hours
+
+- 30 minutes: Review.
+- 90 minutes: Theory and manual exercises.
+- 120–180 minutes: Lab machine or AD scenario.
+- 30 minutes: Re-enumeration and attack-graph update.
+- 30–60 minutes: Report writing and retrospective.
+- 15 minutes: Plan the next session.
+
+## Final Operating Principle
+
+When you see:
+
+```text
+IP → Ports → Services → Versions → Configurations
+→ Users → Permissions → Credentials → Vulnerabilities
+→ Relationships
+```
+
+you should think:
+
+```text
+This evidence means X.
+Therefore I should investigate Y.
+If Y is true, Z may be possible.
+Evidence A would confirm it.
+Evidence B would disprove it.
+```
+
+That is the practical OSCP mindset: not memorizing hundreds of commands, but repeatedly converting evidence into testable decisions. NIST describes penetration testing as a process involving planning, technical testing, analysis, and mitigation—not merely vulnerability scanning.  OWASP similarly presents web testing as an adaptable methodology rather than a rigid checklist. [csrc.nist](https://csrc.nist.gov/pubs/sp/800/115/final)
+
+
+
+# GitHub Export Structure
+
+I will organize the OSCP+ research as **independent Markdown chapters**, not as one giant document.
+
+The repository should use this structure:
+
+```text
+oscp-plus-study-system/
+├── README.md
+├── 00-foundations/
+├── 01-networking/
+├── 02-linux/
+├── 03-windows/
+├── 04-enumeration/
+├── 05-web-pentesting/
+├── 06-exploitation/
+├── 07-privilege-escalation/
+├── 08-credentials/
+├── 09-active-directory/
+├── 10-pivoting/
+├── 11-post-exploitation/
+├── 12-reporting/
+├── 13-labs/
+├── 14-scenario-based-training/
+├── 15-cheatsheets/
+└── references/
+```
+
+## File Naming Convention
+
+Each chapter will use lowercase kebab-case:
+
+```text
+00-foundations/
+├── 01-oscp-plus-overview.md
+├── 02-penetration-testing-methodology.md
+├── 03-study-workflow.md
+└── 04-legal-and-ethical-boundaries.md
+
+01-networking/
+├── 01-networking-overview.md
+├── 02-osi-and-tcp-ip-models.md
+├── 03-ethernet-arp-and-switching.md
+├── 04-ipv4-subnetting-and-routing.md
+├── 05-tcp-udp-ports-and-sockets.md
+├── 06-dns-and-dhcp.md
+├── 07-icmp-nat-and-firewalls.md
+├── 08-http-https-and-tls.md
+├── 09-smb-and-ftp.md
+├── 10-ssh-smtp-and-snmp.md
+├── 11-ldap-and-kerberos-introduction.md
+└── 12-networking-enumeration-reasoning.md
+```
+
+## Standard Chapter Template
+
+Every `.md` file will follow this structure.
+
+```markdown
+# Chapter Title
+
+> **Difficulty:** Beginner / Intermediate / OSCP-level
+>
+> **Prerequisites:** Previous chapter links
+>
+> **Estimated study time:** X hours
+>
+> **Related topics:** Related chapters
+>
+> **OSCP relevance:** Why this chapter matters
+
+## 1. Learning Objectives
+
+By the end of this chapter, you should be able to:
+
+- Objective one.
+- Objective two.
+- Objective three.
+
+## 2. Prerequisites
+
+- [Previous topic](../path/to/chapter.md)
+- Required terminology.
+- Required practical skills.
+
+## 3. Core Concept
+
+Concise explanation of the central idea.
+
+## 4. Technical Deep Dive
+
+Detailed technical explanation with diagrams, tables, and examples.
+
+## 5. How It Works
+
+Step-by-step technical process.
+
+```mermaid
+flowchart TD
+    A[Observation] --> B[Enumeration]
+    B --> C[Hypothesis]
+    C --> D[Validation]
+    D --> E[Next Decision]
+```
+
+## 6. Why It Matters for Penetration Testing
+
+Explain how the concept affects attack-surface analysis.
+
+## 7. Enumeration Perspective
+
+### Goal
+
+What question is being answered?
+
+### Evidence
+
+What output or behavior reveals the concept?
+
+### Interpretation
+
+What does the evidence imply?
+
+### Next decision
+
+What should the tester investigate next?
+
+## 8. Attack-Path Perspective
+
+Explain how the concept could become part of an authorized lab attack path.
+
+## 9. Privilege Escalation / AD Relevance
+
+Explain local privilege-escalation, credential, lateral-movement, or AD connections.
+
+## 10. Defensive Perspective
+
+Explain mitigation, monitoring, hardening, and detection.
+
+## 11. Real-World Example
+
+Use a sourced incident or documented security case.
+
+## 12. Practical Lab Exercise
+
+### Objective
+
+### Authorized environment
+
+### Procedure
+
+1. Step one.
+2. Step two.
+3. Step three.
+
+### Questions to answer
+
+- What did you observe?
+- What hypothesis did you form?
+- What evidence validated it?
+- What would disprove it?
+
+## 13. Common Mistakes
+
+- Mistake one.
+- Mistake two.
+- Mistake three.
+
+## 14. OSCP Relevance
+
+Explain how this topic appears in PEN-200-style reasoning.
+
+## 15. Key Takeaways
+
+- Takeaway one.
+- Takeaway two.
+- Takeaway three.
+
+## 16. Knowledge Check
+
+1. Question one.
+2. Question two.
+3. Scenario question.
+
+## 17. Further Reading
+
+- [Authoritative source](URL)
+- [Official documentation](URL)
+
+## What I Should Remember
+
+- Essential point one.
+- Essential point two.
+
+## What I Should Practice
+
+- Practical task one.
+- Practical task two.
+
+## What I Should Explain Without Notes
+
+- Explanation target one.
+- Explanation target two.
+
+## Sources
+
+- [Source title](URL)
+```
+
+## Cross-Reference Rules
+
+Cross-references will use repository-relative Markdown links rather than chat URLs.
+
+Correct:
+
+```markdown
+[Learn TCP/IP fundamentals](../01-networking/02-osi-and-tcp-ip-models.md)
+```
+
+From a chapter inside `01-networking/`:
+
+```markdown
+[Learn TCP/IP fundamentals](./02-osi-and-tcp-ip-models.md)
+```
+
+From `09-active-directory/` to networking:
+
+```markdown
+[Review LDAP and Kerberos foundations](../01-networking/11-ldap-and-kerberos-introduction.md)
+```
+
+Cross-references will be added when a concept is already explained elsewhere. The same concept will not be fully re-explained in every chapter.
+
+## Planned Module Map
+
+### 00 Foundations
+
+```text
+00-foundations/
+├── 01-oscp-plus-overview.md
+├── 02-current-exam-structure-and-scoring.md
+├── 03-exam-restrictions-and-permitted-tools.md
+├── 04-penetration-testing-methodology.md
+├── 05-observe-enumerate-hypothesize-validate.md
+├── 06-try-harder-as-structured-problem-solving.md
+├── 07-legal-scope-and-lab-safety.md
+└── 08-oscp-plus-skill-dependency-map.md
+```
+
+The current OffSec guidance describes three stand-alone targets worth 60 points and one AD set containing two clients and one domain controller worth 40 points. The passing threshold is 70 points. [help.offsec](https://help.offsec.com/hc/en-us/articles/4547917816468-OffSec-OSCP-Exam-with-AD-Preparation-Newly-Updated)
+
+AI chatbot and LLM use is prohibited during OffSec exams, including ChatGPT, Gemini, Copilot, DeepSeek, and similar interactive assistants. [help.offsec](https://help.offsec.com/hc/en-us/articles/35549468971156-AI-Usage-Policy-in-OffSec-Exams)
+
+### 01 Networking
+
+```text
+01-networking/
+├── 01-networking-overview.md
+├── 02-osi-and-tcp-ip-models.md
+├── 03-ethernet-arp-and-switching.md
+├── 04-ipv4-subnetting-and-routing.md
+├── 05-ipv6-basics.md
+├── 06-tcp-udp-ports-and-sockets.md
+├── 07-dns-and-dhcp.md
+├── 08-icmp-nat-and-firewalls.md
+├── 09-http-https-and-tls.md
+├── 10-smb-and-ftp.md
+├── 11-ssh-smtp-and-snmp.md
+├── 12-ldap-and-kerberos-introduction.md
+└── 13-networking-enumeration-reasoning.md
+```
+
+### 02 Linux
+
+```text
+02-linux/
+├── 01-linux-for-pentesters.md
+├── 02-filesystem-and-paths.md
+├── 03-users-groups-and-permissions.md
+├── 04-processes-and-services.md
+├── 05-systemd-and-cron.md
+├── 06-environment-variables-and-path.md
+├── 07-suid-sgid-and-capabilities.md
+├── 08-sudo-and-ssh.md
+├── 09-linux-networking-and-sockets.md
+├── 10-logs-mounts-and-configuration.md
+├── 11-linux-credential-locations.md
+└── 12-linux-enumeration-mental-model.md
+```
+
+### 03 Windows
+
+```text
+03-windows/
+├── 01-windows-for-pentesters.md
+├── 02-windows-users-groups-and-tokens.md
+├── 03-processes-services-and-scheduled-tasks.md
+├── 04-filesystem-ntfs-and-acls.md
+├── 05-registry-powershell-and-cmd.md
+├── 06-uac-and-integrity-levels.md
+├── 07-smb-winrm-rdp-and-iis.md
+├── 08-windows-credential-storage.md
+└── 09-windows-host-enumeration.md
+```
+
+### 04 Enumeration
+
+```text
+04-enumeration/
+├── 01-enumeration-as-a-discipline.md
+├── 02-host-discovery.md
+├── 03-port-scanning.md
+├── 04-service-and-version-identification.md
+├── 05-banner-and-manual-enumeration.md
+├── 06-nmap-reasoning.md
+├── 07-web-enumeration.md
+├── 08-smb-enumeration.md
+├── 09-dns-smtp-and-snmp-enumeration.md
+├── 10-linux-and-windows-enumeration.md
+├── 11-re-enumeration-after-access.md
+└── 12-enumeration-checklist.md
+```
+
+OffSec explicitly emphasizes cyclical enumeration: after obtaining access, enumerate again under the new identity and privileges. [help.offsec](https://help.offsec.com/hc/en-us/articles/4547917816468-OffSec-OSCP-Exam-with-AD-Preparation-Newly-Updated)
+
+### 05 Web Pentesting
+
+```text
+05-web-pentesting/
+├── 01-web-pentesting-methodology.md
+├── 02-http-requests-responses-and-headers.md
+├── 03-cookies-sessions-and-authentication.md
+├── 04-authorization-and-idor.md
+├── 05-parameters-files-and-apis.md
+├── 06-virtual-hosts-and-content-discovery.md
+├── 07-source-code-javascript-and-technologies.md
+├── 08-sql-injection.md
+├── 09-command-injection.md
+├── 10-path-traversal-and-file-inclusion.md
+├── 11-file-upload-vulnerabilities.md
+├── 12-ssrf-and-xxe.md
+├── 13-ssti-and-deserialization.md
+├── 14-xss-relevant-to-oscp.md
+├── 15-authentication-weaknesses.md
+└── 16-web-finding-to-initial-access.md
+```
+
+The OWASP Web Security Testing Guide will be the principal methodological reference for this module. [owasp](https://owasp.org/www-project-web-security-testing-guide/)
+
+### 06 Exploitation
+
+```text
+06-exploitation/
+├── 01-initial-access-framework.md
+├── 02-public-exploits-and-version-analysis.md
+├── 03-misconfiguration-and-weak-credentials.md
+├── 04-exploit-code-reading-and-adaptation.md
+├── 05-payloads-and-shells.md
+├── 06-reverse-bind-staged-and-stageless-shells.md
+├── 07-tty-and-shell-stabilization.md
+├── 08-file-transfer-and-encoding.md
+├── 09-exploit-reliability.md
+├── 10-manual-exploitation-versus-frameworks.md
+└── 11-exploitation-troubleshooting-tree.md
+```
+
+### 07 Privilege Escalation
+
+```text
+07-privilege-escalation/
+├── 01-privilege-escalation-methodology.md
+├── 02-linux-privesc-enumeration.md
+├── 03-linux-privesc-classification.md
+├── 04-linux-privesc-validation.md
+├── 05-linux-privesc-exploitation-concepts.md
+├── 06-linux-privesc-verification-and-reporting.md
+├── 07-windows-privesc-enumeration.md
+├── 08-windows-service-weaknesses.md
+├── 09-windows-scheduled-task-weaknesses.md
+├── 10-windows-registry-and-application-weaknesses.md
+├── 11-windows-dll-and-path-weaknesses.md
+├── 12-windows-credential-escalation.md
+└── 13-privesc-automation-without-tool-dependence.md
+```
+
+### 08 Credentials
+
+```text
+08-credentials/
+├── 01-credential-security-model.md
+├── 02-passwords-hashes-and-ntlm.md
+├── 03-brute-force-spraying-and-stuffing.md
+├── 04-credentials-in-files-and-configurations.md
+├── 05-environment-and-process-secrets.md
+├── 06-ssh-keys-and-tokens.md
+├── 07-windows-credential-storage.md
+├── 08-browser-credentials-conceptually.md
+├── 09-credential-reuse-and-attack-graphs.md
+└── 10-credential-discovery-checklist.md
+```
+
+### 09 Active Directory
+
+```text
+09-active-directory/
+├── 01-active-directory-from-zero.md
+├── 02-domains-forests-trees-and-ous.md
+├── 03-users-groups-computers-and-gpos.md
+├── 04-security-principals-and-acls.md
+├── 05-ldap-and-smb-enumeration.md
+├── 06-bloodhound-and-attack-graphs.md
+├── 07-sessions-shares-and-group-memberships.md
+├── 08-spns-and-service-accounts.md
+├── 09-kerberos-authentication.md
+├── 10-kerberoasting.md
+├── 11-as-rep-roasting.md
+├── 12-pass-the-ticket-and-ticket-abuse.md
+├── 13-delegation-concepts.md
+├── 14-lateral-movement-with-smb-winrm-and-rdp.md
+├── 15-ad-privilege-escalation.md
+├── 16-domain-compromise-mental-model.md
+└── 17-ad-re-enumeration-and-post-exploitation.md
+```
+
+### 10 Pivoting
+
+```text
+10-pivoting/
+├── 01-network-segmentation-and-pivoting.md
+├── 02-pivot-hosts-and-routing.md
+├── 03-socks-proxies.md
+├── 04-local-and-remote-port-forwarding.md
+├── 05-tunneling-concepts.md
+├── 06-proxychains-concepts.md
+├── 07-chisel-concepts.md
+├── 08-ligolo-ng-concepts.md
+├── 09-internal-network-re-enumeration.md
+└── 10-pivoting-troubleshooting.md
+```
+
+### 11 Post-Exploitation
+
+```text
+11-post-exploitation/
+├── 01-post-exploitation-objectives.md
+├── 02-situational-awareness.md
+├── 03-host-and-network-enumeration.md
+├── 04-credential-discovery.md
+├── 05-lateral-movement-decision-making.md
+├── 06-persistence-concepts-and-scope.md
+├── 07-data-discovery-and-evidence.md
+├── 08-cleanup-and-lab-reversion.md
+└── 09-post-exploitation-reporting.md
+```
+
+### 12 Reporting
+
+```text
+12-reporting/
+├── 01-reporting-as-a-technical-skill.md
+├── 02-executive-summary.md
+├── 03-technical-finding-structure.md
+├── 04-evidence-and-reproduction.md
+├── 05-impact-and-risk-rating.md
+├── 06-remediation-and-detection.md
+├── 07-attack-narrative.md
+├── 08-screenshots-and-proof.md
+├── 09-fictional-report-example.md
+└── 10-oscp-plus-report-checklist.md
+```
+
+The official PEN-200 reporting requirements and current exam handbook will be treated as authoritative for submission details. OffSec emphasizes that reports must be organized, reproducible, professional, and supported by correct proof screenshots. [help.offsec](https://help.offsec.com/hc/en-us/articles/4547917816468-OffSec-OSCP-Exam-with-AD-Preparation-Newly-Updated)
+
+### 13 Labs
+
+```text
+13-labs/
+├── 01-lab-safety-and-scope.md
+├── 02-local-virtual-lab-design.md
+├── 03-linux-lab-build.md
+├── 04-windows-lab-build.md
+├── 05-active-directory-lab-build.md
+├── 06-web-application-labs.md
+├── 07-pivoting-labs.md
+├── 08-offsec-pen-200-lab-strategy.md
+├── 09-portswigger-lab-strategy.md
+├── 10-tryhackme-and-htb-lab-strategy.md
+└── 11-practice-exam-simulation.md
+```
+
+### 14 Scenario-Based Training
+
+```text
+14-scenario-based-training/
+├── 00-how-to-use-the-scenarios.md
+├── 01-networking-scenarios.md
+├── 02-linux-scenarios.md
+├── 03-windows-scenarios.md
+├── 04-web-scenarios.md
+├── 05-initial-access-scenarios.md
+├── 06-privesc-scenarios.md
+├── 07-credential-scenarios.md
+├── 08-active-directory-scenarios.md
+├── 09-pivoting-scenarios.md
+├── 10-reporting-scenarios.md
+└── 11-scenario-solutions.md
+```
+
+Scenario prompts will be separated from solutions to encourage independent reasoning.
+
+### 15 Cheatsheets
+
+```text
+15-cheatsheets/
+├── 01-enumeration-decision-tree.md
+├── 02-nmap-question-driven-reference.md
+├── 03-linux-enumeration-reference.md
+├── 04-windows-enumeration-reference.md
+├── 05-web-enumeration-reference.md
+├── 06-smb-and-ad-reference.md
+├── 07-kerberos-reference.md
+├── 08-linux-privesc-reference.md
+├── 09-windows-privesc-reference.md
+├── 10-shell-and-file-transfer-reference.md
+├── 11-pivoting-reference.md
+├── 12-troubleshooting-reference.md
+├── 13-reporting-reference.md
+└── 14-oscp-plus-exam-day-reference.md
+```
+
+Cheatsheets will summarize concepts explained in earlier modules. They will not introduce unexplained techniques.
+
+## Citation Policy
+
+Each chapter will contain citations near factual claims and a final `Sources` section.
+
+Primary source hierarchy:
+
+1. OffSec official documentation for OSCP+ and PEN-200.
+2. NIST.
+3. MITRE ATT&CK.
+4. Microsoft documentation.
+5. OWASP.
+6. RFCs and IETF documents.
+7. PortSwigger.
+8. Vendor documentation.
+9. Academic papers and reputable security research.
+10. Community resources only as supplementary material.
+
+Current exam claims will not be copied from old OSCP guides without checking them against current OffSec guidance. For example, current OffSec material describes the AD set as three machines and provides specific scoring combinations; older OSCP articles may describe a different exam structure and should be marked as outdated. [help.offsec](https://help.offsec.com/hc/en-us/articles/4547917816468-OffSec-OSCP-Exam-with-AD-Preparation-Newly-Updated)
+
+## Quality-Control Checklist
+
+Before finalizing every chapter, verify:
+
+```markdown
+- [ ] Difficulty is stated.
+- [ ] Prerequisites are stated.
+- [ ] Estimated study time is included.
+- [ ] Related topics are linked.
+- [ ] OSCP relevance is explained.
+- [ ] Technical claims are checked against authoritative sources.
+- [ ] Current and outdated information are distinguished.
+- [ ] Enumeration questions are included.
+- [ ] Attack-path reasoning is included.
+- [ ] PrivEsc or AD relevance is explained where appropriate.
+- [ ] Defensive perspective is included.
+- [ ] A legal lab exercise is included.
+- [ ] Common mistakes are included.
+- [ ] Knowledge-check questions are included.
+- [ ] “What I should remember” is included.
+- [ ] “What I should practice” is included.
+- [ ] “What I should explain without notes” is included.
+- [ ] A Sources section is included.
+- [ ] Cross-references use repository-relative paths.
+- [ ] Repeated explanations have been replaced with links.
+```
+
+This structure will keep the project maintainable, searchable, version-controlled, and suitable for incremental GitHub commits.
